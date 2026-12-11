@@ -50,7 +50,7 @@ service needs to read licences and parameters:
 
 ```env
 # Where the panel is. Change it here if the panel's domain moves.
-DJANGO_API_URL="https://devadminpanel2.cloudon.gr"
+DJANGO_API_URL="https://adminpanel.cloudon.gr"
 
 # Must match the panel's sync key exactly. It authenticates the pushes that keep
 # this cache current, and the bootstrap that refills it after a stop or rebuild.
@@ -536,7 +536,7 @@ ADMIN_PANEL_AGENT_KEY="..."   # issued by the panel for this server on install
 CLOUDON_REDIS_HOST="redis_admin_panel"
 CLOUDON_REDIS_PORT="6379"
 CLOUDON_REDIS_PASSWORD="..."
-DJANGO_API_URL="https://devadminpanel2.cloudon.gr"
+DJANGO_API_URL="https://adminpanel.cloudon.gr"
 ```
 
 The container the kit uses is marked **Admin Panel Redis** in the panel's
