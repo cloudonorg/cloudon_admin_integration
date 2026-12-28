@@ -13,6 +13,9 @@ Environment:
     DJANGO_API_URL          the panel (default: the CloudOn panel)
     CLOUDON_REDIS_HOST/PORT/DB/PASSWORD   the server's Admin Panel Redis
                             (REDIS_* when none of those is set)
+    AGENT_CONFIG_PULL       1 to also keep the panel's settings in that Redis
+                            current by asking the panel (settings_pull.py);
+                            off by default
 
 How it behaves when things go wrong:
 
@@ -52,7 +55,7 @@ from cloudon_admin_integration.logs import DEFAULT_LOG_STREAM
 
 logger = logging.getLogger("cloudon_admin_integration.agent")
 
-DEFAULT_ADMIN_PANEL_URL = "https://devadminpanel2.cloudon.gr"
+DEFAULT_ADMIN_PANEL_URL = "https://adminpanel.cloudon.gr"
 AGENT_BATCH_PATH = "/api/system-logs/agent-batch/"
 AGENT_KEY_HEADER = "X-Agent-Key"
 CONSUMER_GROUP = "admin_panel_agent"
@@ -158,6 +161,8 @@ class Agent:
         self.last_report_at = 0.0
         self.failures = 0
         self.stopping = False
+        #: The settings pull running beside this agent, when AGENT_CONFIG_PULL is on.
+        self.settings_pull = None
 
     # -- the stream -----------------------------------------------------------
 
@@ -251,6 +256,8 @@ class Agent:
                 report["oldest_pending_seconds"] = 0
         except redis.RedisError as exc:
             report["redis_error"] = str(exc)[:200]
+        if self.settings_pull is not None:
+            report["settings_pull"] = self.settings_pull.report()
         return report
 
     # -- the panel ------------------------------------------------------------
@@ -360,11 +367,22 @@ class Agent:
 
     def stop(self, *_args) -> None:
         self.stopping = True
+        if self.settings_pull is not None:
+            self.settings_pull.stop()
 
 
 def main() -> None:
     logging.basicConfig(level=_env("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
-    agent = Agent(AgentSettings.from_env())
+    cfg = AgentSettings.from_env()
+    agent = Agent(cfg)
+    from cloudon_admin_integration.settings_pull import SettingsPuller, pull_enabled
+
+    if pull_enabled():
+        # Its own thread and HTTP client: trouble there delays settings, never logs.
+        agent.settings_pull = SettingsPuller(
+            panel_url=cfg.panel_url, agent_key=cfg.agent_key, timeout_seconds=cfg.http_timeout_seconds
+        )
+        agent.settings_pull.start_thread()
     signal.signal(signal.SIGTERM, agent.stop)
     signal.signal(signal.SIGINT, agent.stop)
     agent.run()
