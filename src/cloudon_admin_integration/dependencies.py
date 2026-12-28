@@ -379,9 +379,18 @@ def _validate_entitlement_record(
     *,
     check_params: bool = True,
 ) -> None:
+    # Expiry comes first: a license past its end date (and the grace days) answers
+    # license_expired whatever else the record says. The panel marks an expired
+    # license as not running, so checking that first would hide the expiry.
+    # Records with no end date keep the old order.
+    license_to_date = record.get("license_to_date")
+    if parse_date_or_none(license_to_date) and not is_license_current(
+        license_to_date, True, cfg.license_extension_days
+    ):
+        _fail(403, "license_expired", "License has expired")
     if not bool(record.get("is_running")):
         _fail(403, "license_not_running", "License is not running")
-    if not is_license_current(record.get("license_to_date"), True, cfg.license_extension_days):
+    if not is_license_current(license_to_date, True, cfg.license_extension_days):
         _fail(403, "license_expired", "License has expired")
     if check_params and cfg.require_module_params and not _has_parameters_payload(record.get("params") or {}):
         _fail(403, "params_not_found", "Parameters not found for this module")
